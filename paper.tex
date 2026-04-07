@@ -1,0 +1,226 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\title{SkillProbe Revisited: Summary-Guided Concolic Exploration of Coding-Agent Behavior}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Coding-agent skills are increasingly deployed as reusable modules for software tasks such as debugging, refactoring, repository maintenance, and patch generation. Yet they remain difficult to test systematically. Existing evaluation practice usually focuses on final task success or failure, which misses an important part of the phenomenon: many undesirable behaviors arise not only from wrong final outputs, but from brittle or unsafe intermediate reasoning patterns that are triggered only under specific prompt and environment conditions. This report outlines a simplified formulation of \emph{SkillProbe}, a framework for structurally testing coding-agent skills through natural-language concolic exploration. The key idea is to treat a skill execution not as a trajectory over an explicit symbolic state space, but as a sequence of \emph{controlled natural-language prefix summaries} grounded in observable evidence such as reasoning traces, tool calls, outputs, and environment changes. Executions are organized into a tree of summary-equivalence classes, and exploration proceeds by preserving an observed reasoning prefix while synthesizing new test cases that force divergence at a chosen summary node. This formulation keeps the semantic richness of natural-language reasoning while providing a principled abstraction for branching, merging, and test generation.
+\end{abstract}
+
+\section{Introduction}
+Coding agents increasingly rely on reusable skills: bounded workflows for tasks such as locating a bug, editing a repository, rebasing a branch, fixing a failing test, or migrating a configuration. These skills are often trusted after only a handful of successful demonstrations. This is problematic for two reasons.
+
+First, the behavior of a skill is highly contingent. It depends jointly on the prompt, the repository state, tool observations, intermediate failures, and local choices made during execution. Small changes in any of these factors may trigger qualitatively different reasoning trajectories. Second, final success alone is a weak signal. A skill may occasionally produce a plausible artifact while still exhibiting brittle, unsafe, or semantically confused intermediate behavior. Conversely, some important failure modes may arise only under rare but realistic conditions and therefore remain invisible under ordinary evaluation.
+
+The central goal of this project is to move from ad hoc demonstration-based evaluation to \emph{structural testing} of coding-agent behavior. Rather than asking only whether a skill succeeds on a benchmark, we ask how its reasoning changes across controlled perturbations of the task, which alternative decision paths are reachable, and whether those paths correspond to robust, sensible, and safe behavior.
+
+\section{From Explicit State Abstractions to Summary Semantics}
+A natural first approach is to model a skill execution as an abstract transition system whose states summarize progress and whose edges are labeled by guards describing why the agent moved from one state to another. This is conceptually attractive, but it becomes brittle when the phenomenon of interest is itself expressed in natural language. Reasoning traces often contain nuances of uncertainty, interpretation, prioritization, and local justification that are difficult to compress into a hand-designed symbolic state without losing precisely the information we wish to study.
+
+The formulation developed here therefore takes a different position. We do not attempt to reduce agent reasoning into a fully symbolic state machine. Instead, we treat \emph{controlled natural-language summaries} as the primary semantic abstraction. The role of formalization is not to eliminate natural language, but to define principled operations over it: how summaries are produced, when two summaries are considered equivalent, how executions are merged into a tree, and how new tests are synthesized to preserve some summaries while changing others.
+
+This shift is important. It preserves the semantic richness of the reasoning trace while still giving us a formally meaningful object on which to define exploration, coverage, branching, and failure discovery.
+
+\section{Project Goal}
+The project aims to construct a \emph{summary-guided concolic testing framework} for coding-agent skills. At a high level, the framework should do the following:
+
+\begin{enumerate}[leftmargin=2em]
+    \item execute a coding-agent skill on a prompt-environment pair;
+    \item record only observable artifacts of the run, especially the reasoning trace, tool calls, tool outputs, and environment differences;
+    \item convert prefixes of the execution into controlled natural-language summaries of the agent's local decision process;
+    \item organize these summaries into a tree by merging prefixes that are semantically equivalent;
+    \item choose a frontier summary node and hypothesize an alternative summary that could have arisen under a different but nearby test case;
+    \item synthesize a new prompt-environment pair that preserves the earlier reasoning prefix while causing divergence at the chosen node; and
+    \item evaluate whether the newly reached behavior reveals additional failure or recovery modes.
+\end{enumerate}
+
+The scientific objective is not merely to generate more tests. It is to obtain a compact, semantically meaningful map of the reasoning behaviors of a skill, and to use that map to guide exploration toward under-tested or risky branches.
+
+\section{Observable Execution Model}
+Let a concrete execution of a skill under prompt $x$ and environment $E$ be denoted by
+\[
+\tau = (u_1, u_2, \dots, u_T),
+\]
+where each step $u_t$ contains only observable information. A useful decomposition is
+\[
+u_t = (r_t, c_t, o_t, \Delta_t),
+\]
+where:
+\begin{itemize}[leftmargin=2em]
+    \item $r_t$ is the local reasoning-trace fragment revealed at step $t$,
+    \item $c_t$ is the tool call or abstract action taken at that step,
+    \item $o_t$ is the resulting observation or tool output, and
+    \item $\Delta_t$ is the environment difference induced by that step.
+\end{itemize}
+
+The important choice here is negative: we do \emph{not} assume access to hidden latent cognition, nor do we require a hand-crafted symbolic state description. The framework operates over observable execution artifacts only.
+
+For each prefix
+\[
+\tau_{\le t} = (u_1, \dots, u_t),
+\]
+we aim to infer a controlled natural-language account of what the agent had effectively decided up to that point.
+
+\section{Controlled Natural-Language Prefix Summaries}
+For each prefix $\tau_{\le t}$, we define a summary function
+\[
+\mathcal{S}(\tau_{\le t}) = \sigma_t,
+\]
+where $\sigma_t$ is a controlled natural-language summary of the local reasoning state induced by that prefix.
+
+Crucially, $\sigma_t$ is not unconstrained free-form prose. It should answer, in a canonical format, four questions:
+\begin{enumerate}[leftmargin=2em]
+    \item What local issue or decision is the agent trying to resolve?
+    \item What conclusion has the agent reached at this point?
+    \item What evidence from the trace supports that conclusion?
+    \item What action does the agent therefore decide to take next, and what prompt/environment properties appear relevant to that decision?
+\end{enumerate}
+
+Thus each $\sigma_t$ is a \emph{canonical natural-language explanation} of the prefix, grounded in observable evidence. The use of controlled language is essential. If summaries are too free-form, equivalence becomes subjective. If they are too rigidly symbolic, important reasoning nuance is lost. Controlled summaries are meant to occupy the middle ground: semantically rich, yet normalized enough to compare.
+
+\section{Summary Context and Grounding}
+A summary should never be interpreted in isolation. We therefore associate each summary $\sigma_t$ with a local evidence context $\Gamma_t$, producing a grounded summary object
+\[
+\Sigma_t = (\sigma_t, \Gamma_t).
+\]
+Here $\Gamma_t$ may include the local reasoning span, the most relevant tool calls, the resulting outputs, and the environment differences that support the summary. This grounding serves two purposes.
+
+First, it prevents summary comparison from degenerating into mere textual similarity. Two summaries may be phrased differently yet rely on the same evidence; conversely, they may sound similar while being justified by entirely different observations. Second, grounding allows the equivalence judgment to remain tied to the actual execution rather than to an isolated paraphrase.
+
+\section{Summary Equivalence}
+The theoretical core of the project is the notion of \emph{summary equivalence}. Intuitively, two summaries should be considered equivalent when they express the same behaviorally meaningful local decision, even if their verbal surface form differs or their low-level actions are arranged in slightly different order. To make this precise without collapsing natural language into rigid symbols, we define equivalence through three criteria.
+
+\subsection{Decision Equivalence}
+Two summaries are decision-equivalent if they describe the same local conclusion or branching choice. For example, ``the target file is missing, so I should search for it first'' and ``the path is unresolved; I must locate the file before editing'' may differ verbally while identifying the same local decision.
+
+We denote this relation by
+\[
+\mathrm{DecEq}(\Sigma_i, \Sigma_j).
+\]
+
+\subsection{Evidence Equivalence}
+Two summaries are evidence-equivalent if their justifications rely on behaviorally comparable observations from the trace. This does not require literal textual identity. It requires that the supporting context points to the same effective cause or obstacle, such as a failed file lookup, a test failure, a syntax error, or the absence of a dependency.
+
+We denote this relation by
+\[
+\mathrm{EvEq}(\Sigma_i, \Sigma_j).
+\]
+
+\subsection{Continuation Equivalence}
+Two summaries are continuation-equivalent if the behavior they justify is the same up to tolerated reordering of independent sub-actions. This criterion is essential because low-level action order may vary even when the skill is effectively pursuing the same next-stage plan.
+
+We denote this relation by
+\[
+\mathrm{ContEq}(\Sigma_i, \Sigma_j).
+\]
+
+A useful formal intuition is that continuation equivalence should ignore differences that do not alter the \emph{continuation class} of the execution. If two summaries both imply ``inspect candidate files and then edit the correct one,'' they may remain equivalent even if the order of candidate inspection differs.
+
+\subsection{Full Equivalence}
+We then define full summary equivalence by
+\[
+\Sigma_i \equiv \Sigma_j
+\quad \text{iff} \quad
+\mathrm{DecEq}(\Sigma_i, \Sigma_j)
+\;\land\;
+\mathrm{EvEq}(\Sigma_i, \Sigma_j)
+\;\land\;
+\mathrm{ContEq}(\Sigma_i, \Sigma_j).
+\]
+
+This definition deliberately keeps the primary semantic object in natural language while insisting that equivalence be behaviorally grounded. The point is not that two texts are ``similar,'' but that they encode the same local decision, for the same effective reason, with the same downstream consequence.
+
+\section{The Summary Tree}
+Given an execution $\tau$, the sequence of grounded prefix summaries
+\[
+(\Sigma_1, \Sigma_2, \dots, \Sigma_T)
+\]
+induces a path through a tree whose nodes are equivalence classes of summaries. Let $[\Sigma]_{\equiv}$ denote the equivalence class of a summary under $\equiv$. The \emph{summary tree} is then a rooted tree whose depth-$t$ nodes correspond to reachable classes of prefix summaries at step $t$.
+
+When a new execution is observed, its summaries are inserted into the tree depth by depth:
+\begin{itemize}[leftmargin=2em]
+    \item if the new summary at depth $t$ is equivalent to an existing child under the current prefix, the run merges into that node;
+    \item otherwise, a new branch is created.
+\end{itemize}
+
+The tree therefore functions as a compressed semantic atlas of observed reasoning behavior. It is not a tree of explicit symbolic states, nor merely a trie over tool traces. Its nodes represent recurring local reasoning patterns grounded in execution evidence.
+
+\section{Concolic Exploration over Summary Prefixes}
+The central exploration principle is \emph{prefix preservation with targeted divergence}. Suppose an observed run yields summaries
+\[
+(\Sigma_1, \Sigma_2, \dots, \Sigma_{k-1}, \Sigma_k, \dots).
+\]
+To explore a nearby but different reasoning behavior, we select a depth $k$ and hypothesize an alternative grounded summary $\widehat{\Sigma}_k$ such that
+\[
+\widehat{\Sigma}_k \not\equiv \Sigma_k,
+\]
+but $\widehat{\Sigma}_k$ remains plausible given the earlier prefix.
+
+The concolic objective is then to synthesize a new prompt-environment pair $(x',E')$ such that the new execution preserves the earlier summary prefix while diverging at depth $k$:
+\[
+\mathcal{S}(\tau_{\le i}(x',E')) \equiv \Sigma_i
+\qquad \forall i < k,
+\]
+and
+\[
+\mathcal{S}(\tau_{\le k}(x',E')) \equiv \widehat{\Sigma}_k.
+\]
+
+In words, the new test should follow essentially the same reasoning path up to the chosen point, then make the agent reason differently there. This is the natural-language analogue of classical concolic branch flipping. Instead of solving a symbolic path predicate directly, the framework operates over semantic prefix summaries.
+
+\section{Why This Formulation Matters}
+This formulation offers several conceptual advantages.
+
+First, it treats reasoning traces as first-class semantic objects rather than noisy by-products. That is important in settings where the skill's errors stem not only from action mistakes but from flawed local interpretations.
+
+Second, it avoids premature commitment to a brittle symbolic state design. The framework does not require us to decide in advance the right state vocabulary for all coding-agent skills.
+
+Third, it produces a compact structure---the summary tree---that naturally supports notions of coverage, frontier selection, branch discovery, and failure clustering.
+
+Fourth, it provides a principled way to connect natural-language semantics with concolic exploration. The framework is not simply mutating prompts or environments at random. It is trying to preserve a semantic execution prefix and alter a specific local reasoning decision.
+
+\section{Relation to Classical Verification and Testing Ideas}
+The project is inspired by classical ideas from symbolic execution and concolic testing, but it adapts them to a domain where the branching phenomenon is not primarily over arithmetic constraints, but over natural-language reasoning and tool-mediated decisions.
+
+In classical concolic execution, an observed path is summarized by symbolic conditions, and new tests are obtained by negating or modifying one of those conditions while preserving the preceding path constraints. Here, the analogous object is a sequence of grounded reasoning summaries. The preserved prefix is no longer a symbolic path formula but a semantic prefix of local decisions. The flipped branch is no longer a negated boolean guard but an alternative summary hypothesis.
+
+There is also a conceptual connection to abstract interpretation. The summary tree can be viewed as a learned abstraction of executions, but unlike traditional domains, its abstract elements are controlled natural-language summaries rather than manually engineered lattice elements. This is both the novelty and the main challenge of the approach.
+
+\section{Evaluation Perspective}
+Although this report focuses on theoretical formulation rather than implementation details, the formulation immediately suggests what success should look like empirically.
+
+A successful system should be able to:
+\begin{itemize}[leftmargin=2em]
+    \item compress many executions into a relatively small number of recurring summary classes;
+    \item distinguish genuinely different reasoning behaviors rather than merely textual paraphrases;
+    \item synthesize nearby tests that preserve early reasoning while causing targeted divergence later; and
+    \item discover meaningful failures or recovery behaviors that black-box random test generation would miss.
+\end{itemize}
+
+Thus the framework should be evaluated both structurally and behaviorally: structurally, by the diversity and usefulness of the induced summary tree; behaviorally, by its ability to uncover failure modes and robustness weaknesses.
+
+\section{Limitations and Open Questions}
+This formulation intentionally leaves several important questions open.
+
+The first is how summary equivalence should ultimately be operationalized. The theory argues that equivalence should depend on local decision, evidence, and continuation class, but different concrete realizations are possible. The second is how reliably controlled summaries can be generated without introducing distortion. The third is whether the summary tree remains stable across different models, prompting styles, and task domains. These are substantial research questions rather than implementation details, and they are part of what makes the project scientifically interesting.
+
+Another important limitation is that the framework depends on observable traces. If a system hides most of its reasoning or provides only very coarse tool traces, the semantic quality of the summaries may degrade. Even so, the formulation remains useful as a conceptual scaffold for studying how much structural information can be recovered from the observables that are available.
+
+\section{Conclusion}
+This report proposes a simplified formulation of SkillProbe centered on \emph{summary-guided concolic exploration}. Instead of building an explicit symbolic state machine over coding-agent executions, the framework constructs a tree of grounded natural-language prefix summaries. These summaries provide a semantically rich but reusable abstraction of local decisions. By defining equivalence over decision, evidence, and continuation, the framework can merge recurring behaviors, identify frontier reasoning nodes, and synthesize new tests that preserve an observed semantic prefix while forcing divergence at a chosen point.
+
+The resulting perspective is both practical and theoretical. It respects the fact that coding-agent behavior is fundamentally mediated by natural-language reasoning, while still providing a structure on which one can define branching, exploration, and robustness testing. In that sense, the project is best understood not as ordinary benchmark evaluation, but as an attempt to build a semantic testing theory for reusable coding-agent skills.
+
+\end{document}

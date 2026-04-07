@@ -1,0 +1,128 @@
+{
+  "providers": {
+    "302ai": {
+      "baseUrl": "https://api.302.ai/v1",
+      "api": "openai-completions",
+      "apiKey": "API_KEY_302",
+      "authHeader": true,
+      "models": [
+        {
+          "id": "deepseek-chat",
+          "name": "302.AI DeepSeek Chat",
+          "reasoning": false,
+          "input": ["text", "image"],
+          "contextWindow": 64000,
+          "maxTokens": 8192,
+          "cost": {
+            "input": 0.3,
+            "output": 1.2,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false
+          }
+        }
+      ]
+    },
+    "closeai": {
+      "baseUrl": "https://api.openai-proxy.org/v1",
+      "api": "openai-completions",
+      "apiKey": "CLOSE_API_KEY",
+      "authHeader": true,
+      "models": [
+        {
+          "id": "deepseek-reasoner",
+          "name": "CloseAI DeepSeek Reasoner",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false
+          }
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "name": "CloseAI Gemini 2.5 Flash-Lite",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true
+          }
+        },
+        {
+          "id": "o4-mini",
+          "name": "OpenAI o4-mini (CloseAI)",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 200000,
+          "maxTokens": 8192,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true
+          }
+        },
+        {
+          "id": "glm-5",
+          "name": "GLM-5",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false
+          }
+        },
+        {
+          "id": "qwen3.5-plus",
+          "name": "CloseAI Qwen 3.5 Plus",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false
+          }
+        }
+      ]
+    }
+  }
+}
